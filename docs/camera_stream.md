@@ -24,8 +24,8 @@ downloading over HTTP from CarPC. Each client never touches the camera directly,
 
 | File | Change |
 |---|---|
-| `src/core/camera_stream.py` | **New.** `CameraStreamProxy` — manages a single upstream MJPEG connection, fans out byte chunks to multiple subscribers (one `asyncio.Queue` per client), automatically reconnects on failure, and drops old chunks for slow clients to avoid broadcast congestion. |
-| `src/api/routes/camera.py` | **New.** `GET /api/camera/stream` (MJPEG `StreamingResponse`, each client subscribes through the proxy) and `GET /api/camera/status` (connection status, viewer count, most recent error). |
+| `src/core/camera_stream.py` | **New.** `CameraStreamProxy` — manages a single upstream MJPEG connection, parses complete JPEG frames and re-frames them with a canonical `boundary=frame` multipart envelope, fans out complete frames to multiple subscribers (bounded `asyncio.Queue` per client), seeds new viewers with the latest complete frame, automatically reconnects on failure, and drops whole stale frames for slow clients without corrupting JPEG/boundary framing. |
+| `src/api/routes/camera.py` | **New.** `GET /api/camera/stream` (MJPEG `StreamingResponse` with `Cache-Control: no-store, no-cache`, `Pragma: no-cache`, `Expires: 0`, `X-Accel-Buffering: no`, and disconnect cleanup) and `GET /api/camera/status` (connection status, viewer count, most recent error). |
 | `src/core/config.py` | Add `CameraConfig` (enabled, stream_url, timeouts, reconnect interval, chunk size, queue size, startup_wait) and the `camera` field in `AppConfig`. |
 | `config/system.json` | Add a `"camera"` section with `stream_url = "http://192.168.2.119:8080/stream"`, `enabled = true`. |
 | `src/api/app.py` | Read `camera` config via `read_config()`, initialize `CameraStreamProxy` when `enabled`, store it in `app.state.camera_proxy`, register router `/api/camera`, and clean it up on shutdown via `app.router.on_shutdown`. |
@@ -64,14 +64,17 @@ Client C ──┘                                     │
 ```
 
 1. The first client calls `GET /api/camera/stream` → the proxy has no upstream connection yet, so
-   it starts itself (`open_subscription()`), waits up to `startup_wait_sec` to determine the real
-   `Content-Type`/boundary from the camera.
+   it starts itself (`open_subscription()`) and waits up to `startup_wait_sec` for upstream
+   startup. Downstream responses always use the canonical `multipart/x-mixed-replace; boundary=frame`
+   header with no-cache/no-buffering headers.
 2. Subsequent clients share the same open upstream connection — no additional connections
-   to the camera are created.
-3. Each byte chunk read from the camera is broadcast (copied) to all currently open
-   subscribers.
+   to the camera are created, and newly joined clients are seeded immediately with the latest
+   complete frame when available.
+3. Each complete JPEG frame parsed from the camera is re-framed with `--frame` + `Content-Length`
+   and broadcast to all currently open subscribers. Slow clients drop whole stale frames instead
+   of partial byte chunks so JPEG decoding and boundary sync stay intact.
 4. When the last client closes the connection, the proxy automatically stops the upstream (releasing
-   resources); when a new subscriber appears, the proxy reconnects.
+   resources and clearing any stale `last_error`); when a new subscriber appears, the proxy reconnects.
 5. If the upstream fails or the network drops, the proxy retries automatically after `reconnect_interval_sec`.
 
 ## Configuration (`config/system.json` → `camera`)

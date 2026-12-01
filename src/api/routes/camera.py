@@ -22,6 +22,13 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
+_STREAM_HEADERS = {
+    "Cache-Control": "no-store, no-cache, must-revalidate, private",
+    "Pragma": "no-cache",
+    "Expires": "0",
+    "X-Accel-Buffering": "no",
+}
+
 
 def _get_proxy(request: Request):
     proxy = getattr(request.app.state, "camera_proxy", None)
@@ -36,11 +43,26 @@ async def camera_stream(request: Request) -> StreamingResponse:
 
     Multiple clients can open this endpoint simultaneously — the CarPC shares 1
     upstream connection to the camera (source-side 1-receiver mutex limit) and
-    fans out the data to all clients.
+    fans out complete MJPEG frames to all clients.
     """
     proxy = _get_proxy(request)
     queue = await proxy.open_subscription()
-    return StreamingResponse(proxy.stream_queue(queue), media_type=proxy.content_type)
+    try:
+        if await request.is_disconnected():
+            await proxy.close_subscription(queue)
+            return StreamingResponse(
+                iter(()),
+                media_type=proxy.content_type,
+                headers=_STREAM_HEADERS,
+            )
+        return StreamingResponse(
+            proxy.stream_queue(queue),
+            media_type=proxy.content_type,
+            headers=_STREAM_HEADERS,
+        )
+    except BaseException:
+        await proxy.close_subscription(queue)
+        raise
 
 
 @router.get("/status", response_model=CameraStatusResponse, summary="Camera stream proxy status")
