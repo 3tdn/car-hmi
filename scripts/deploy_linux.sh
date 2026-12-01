@@ -134,10 +134,6 @@ deploy_frontend() {
 
     local node_bin frontend_dir frontend_user backend_url config_path
     node_bin="$(readlink -f -- "$(command -v node)")" || return $?
-    node -e 'if (Number(process.versions.node.split(".")[0]) < 20) process.exit(1)' || {
-        warn 'Node.js >= 20 is required for the frontend; skipping frontend deployment.'
-        return 1
-    }
     frontend_dir="$(cd "$FRONTEND_DIR" && pwd -P)" || return $?
     frontend_user=car-hmi-frontend
     if ! getent passwd "$frontend_user" >/dev/null; then

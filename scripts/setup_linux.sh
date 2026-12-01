@@ -211,16 +211,9 @@ log "This may take a minute or two depending on network and disk speed..."
 "$VENV_PY" -m pip install -e ".[dev]"
 
 # Install Vite/TypeScript build dependencies and prepare the frontend's dist.
-if ! command -v node >/dev/null || ! command -v npm >/dev/null; then
-    if command -v apt-get >/dev/null; then
-        if [[ "$EUID" -eq 0 ]]; then
-            apt-get update
-            apt-get install -y nodejs npm
-        else
-            sudo apt-get update
-            sudo apt-get install -y nodejs npm
-        fi
-    fi
+if ! use_frontend_runtime; then
+    log 'Installing Node.js 26 and npm into the project virtual environment...'
+    "$VENV_PY" "$PROJECT_DIR/scripts/install_node.py" "$PROJECT_DIR/.venv/node-26"
 fi
 require_frontend_runtime
 prepare_frontend

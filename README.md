@@ -18,7 +18,7 @@ Real-time CAN bus signal reader, processor, and web dashboard for CarPC / automo
 ## Requirements
 
 - Python ≥ 3.11
-- Node.js ≥ 20 and npm for the frontend directory configured in `.env`
+- Node.js ≥ 26 and npm for the frontend directory configured in `.env`
 - (Optional) SocketCAN interface or compatible CAN adapter for real hardware
 - Key dependencies: `python-can`, `cantools`, `fastapi`, `uvicorn[standard]`, `pydantic`, `numpy`, `psutil`, `pyyaml`
 
@@ -268,15 +268,27 @@ Usage: select mode from the header `Mode` dropdown. In `User` mode the signal ta
 
 ## Deployment (Linux)
 
-Clone the separate frontend in a directory of your choice. This example uses `../hmife/`:
+From the backend repository, clone the separate frontend into the path used by `.env_bk`:
 
 ```bash
-git clone git@github.com:doandung2701/hmi.git ../hmife
+mkdir -p ../ui
+git clone git@github.com:doandung2701/hmi.git ../ui/hmi
 ```
 
-Install Node.js >= 20 and npm on the Linux host. `setup_linux.sh` attempts to
-install distribution `nodejs`/`npm` packages if they are missing, and rejects Node
-versions below 20. It also prepares Python and installs locked npm dependencies.
+For a fresh checkout, copy `.env_bk` to `.env` before running setup. If you
+cloned the frontend elsewhere, set `CAR_HMI_FRONTEND_PATH` in `.env` to match.
+`.env` is ignored by Git.
+
+```ini
+CAR_HMI_FRONTEND_PATH=../ui/hmi/
+```
+
+`setup_linux.sh` uses Node.js 26 or newer with npm from `PATH` when available.
+Otherwise it downloads Node.js 26 with npm from nodejs.org, verifies the archive
+checksum, and installs it under `.venv/node-26`. Run and deploy find this local
+installation automatically. If the Python environment lacks `tarfile`'s
+extraction filters, setup uses the host `tar` command with xz support. Setup
+also prepares Python and installs locked npm dependencies.
 
 ```bash
 bash scripts/setup_linux.sh
@@ -286,17 +298,12 @@ bash scripts/run_linux.sh
 # Frontend: http://localhost:5173; backend API: http://localhost:8000/docs
 
 # Alternatively, run the npm frontend independently
-cd ../hmife
+# Run this export from the backend repository if setup installed Node locally
+export PATH="$PWD/.venv/node-26/bin:$PATH"
+cd ../ui/hmi
 npm run dev
 ```
 
-Set `CAR_HMI_FRONTEND_PATH` in the backend `.env`; `.env_bk` contains this example:
-
-```ini
-CAR_HMI_FRONTEND_PATH=../hmife/
-```
-
-Use `.env_bk` as a template when creating `.env`; `.env` remains ignored by Git.
 The backend directory is discovered from the script location. The frontend path
 may be absolute or relative to that directory; neither folder name is hardcoded.
 If `.env` is missing, unreadable, or malformed, the Linux scripts report an error

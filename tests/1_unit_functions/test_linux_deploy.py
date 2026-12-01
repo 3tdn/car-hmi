@@ -61,10 +61,10 @@ def test_frontend_path_from_env_follows_renamed_directory(tmp_path, absolute):
         value = str(frontend) if absolute else os.path.relpath(frontend, project)
         (project / ".env").write_text(f'CAR_HMI_FRONTEND_PATH="{value}"\n')
         # Exercise env parsing and path resolution without a host Node install.
-        # Only the version check should invoke node; npm must not run here.
+        # Preflight may query versions, and leaves dependency installation to callers.
         harness = r'''
 node() { [[ "$#" == 2 && "$1" == -e ]]; }
-npm() { return 99; }
+npm() { [[ "$#" == 1 && "$1" == --version ]]; }
 source "$1" || exit $?
 require_frontend_runtime || exit $?
 printf "%s" "$FRONTEND_DIR"

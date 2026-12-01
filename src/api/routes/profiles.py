@@ -97,8 +97,7 @@ PERMISSION_ORDER: tuple[PermissionScope, ...] = ("read", "write", "full")
 
 
 def _profile_defaults_path(path: Path) -> Path:
-    stem = "profile" if path.stem == "profiles" else path.stem
-    return path.with_name(f"{stem}_bk{path.suffix}")
+    return path.with_name(f"profile_bk.json")
 
 
 def _read_profile_json(path: Path) -> dict[str, Any] | None:

@@ -30,16 +30,29 @@ else
     FRONTEND_DIR="$PROJECT_DIR/$CAR_HMI_FRONTEND_PATH"
 fi
 
+use_frontend_runtime() {
+    local node_dir="$PROJECT_DIR/.venv/node-26/bin"
+    local version_check='process.exit(Number(process.versions.node.split(".")[0]) >= 26 ? 0 : 1)'
+    if node -e "$version_check" 2>/dev/null && npm --version >/dev/null 2>&1; then
+        return 0
+    fi
+    if [[ -x "$node_dir/npm" ]] && "$node_dir/node" -e "$version_check" 2>/dev/null &&
+        "$node_dir/node" "$node_dir/npm" --version >/dev/null 2>&1; then
+        export PATH="$node_dir:$PATH"
+        return 0
+    fi
+    return 1
+}
+
 require_frontend_runtime() {
     if [[ -z "$FRONTEND_DIR" ]]; then
         echo 'Set CAR_HMI_FRONTEND_PATH in the backend .env before starting the frontend.' >&2
         return 1
     fi
-    if ! command -v node >/dev/null || ! command -v npm >/dev/null; then
-        echo 'Node.js >= 20 and npm are required. Run scripts/setup_linux.sh first.' >&2
+    if ! use_frontend_runtime; then
+        echo 'Node.js >= 26 and npm are required. Run scripts/setup_linux.sh to install Node.js 26.' >&2
         return 1
     fi
-    node -e 'if (Number(process.versions.node.split(".")[0]) < 20) { console.error("Node.js >= 20 is required"); process.exit(1); }' || return $?
     if [[ ! -f "$FRONTEND_DIR/package.json" || ! -f "$FRONTEND_DIR/package-lock.json" ]]; then
         echo "Frontend project not found: $FRONTEND_DIR" >&2
         return 1
